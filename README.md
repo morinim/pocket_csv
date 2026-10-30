@@ -18,8 +18,10 @@ Low memory footprint and ease of use are the main concerns.
 ### Reading a file
 
 ```c++
-std::istream is;
-// ...
+#include "pocket_csv.h"
+#include <fstream>
+
+std::ifstream is("data.csv");
 
 for (auto row : pocket_csv::parser(is))
   for (auto cell : row)
@@ -30,35 +32,63 @@ for (auto row : pocket_csv::parser(is))
 
 ### Specifying the CSV format
 
-The parser has a decent guessing mechanism but, in some cases, it's preferrable to specify the exact parameters of the CSV file.
+The parser has a decent guessing mechanism but, in some cases, it's preferable to specify the exact parameters of the CSV file.
 
 ```c++
-std::istream is;
-// ...
+#include "pocket_csv.h"
+#include <fstream>
+
+std::ifstream is("data.csv");
 
 pocket_csv::dialect dialect;
-dialect.delimiter = '|';
-dialect.quote = '*';
+dialect.delimiter  = '|';
+dialect.trim_ws    = true;
+dialect.has_header = pocket_csv::dialect::HAS_HEADER;    // or NO_HEADER, GUESS_HEADER
+dialect.quoting    = pocket_csv::dialect::REMOVE_QUOTES; // or KEEP_QUOTES
 
 for (auto row : pocket_csv::parser(is, dialect))
 {
   // do stuff with rows here
 }
+```
 
+Parameters can also be chained directly on the parser:
+
+```c++
+for (auto row : pocket_csv::parser(is).delimiter('|').trim_ws(true).skip_header())
+{
+  // do stuff with rows here
+}
 ```
 
 ### Filtering rows
 
 ```c++
-auto filter = [](const auto &row) { return row.front() != ""; };
+#include "pocket_csv.h"
+#include <sstream>
 
-std::istringstream is;
-// ...
+auto filter = [](const auto &row) { return !row.empty() && row.front() != ""; };
+
+std::istringstream is("a,b\n,c\nd,e");
 
 for (auto row : pocket_csv::parser(is).filter_hook(filter))
 {
-  // do stuff with rows having a not empty first element
+  // do stuff with rows having a non-empty first element
 }
+```
+
+### Previewing rows
+
+Extract the header (if present) and up to `n` conforming data rows:
+
+```c++
+#include "pocket_csv.h"
+#include <fstream>
+
+std::ifstream is("data.csv");
+
+// Preview the first 16 rows (default)
+auto preview = pocket_csv::head(is);
 ```
 
 ## License
