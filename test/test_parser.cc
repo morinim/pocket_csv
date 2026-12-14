@@ -329,6 +329,12 @@ TEST_CASE("Checking specific values")
   }
 }
 
+TEST_CASE("Column tags preserve four-character field lengths")
+{
+  const auto tag = pocket_csv::internal::find_column_tag("abcd");
+  CHECK(tag == 4);
+}
+
 TEST_CASE("Sniffer")
 {
   using namespace pocket_csv;
