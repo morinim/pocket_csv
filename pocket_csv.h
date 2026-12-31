@@ -269,7 +269,8 @@ enum column_tag : std::ptrdiff_t
 
 struct char_stat
 {
-  char_stat(unsigned cf = 0, unsigned w = 0) : char_freq(cf), weight(w) {}
+  char_stat(unsigned cf = 0, unsigned w = 0) noexcept
+    : char_freq(cf), weight(w) {}
 
   unsigned char_freq {0};
   unsigned weight {0};
@@ -530,8 +531,8 @@ struct char_stat
 {
   static const std::vector preferred = {',', ';', '\t', ':', '|'};
 
-  // `count[c]` is a vector with information about character `c`. It grows
-  // one element every time a new input line is read.
+  // `count[c]` is a vector with information about character `c`. It grows one
+  // element every time a new input line is read.
   // `count[c][l]` contains the number of unquoted occurrences of character `c`
   // in line `l`.
   // `count` only contains entries for preferred delimiter candidates.
@@ -552,10 +553,26 @@ struct char_stat
   if (!scanned)  // empty input file
     return 0;
 
-  // `mode_weight[c]` stores a couple of values specifying:
-  // 1. how many times character `c` usually appears in a line of the CSV file;
-  // 2. a weight (the number of lines for which condition 1 holds).
-  std::map<char, char_stat> mode_weight;
+  char best(0);
+  unsigned max_matching_lines(0);
+
+  // Consider this CSV file:
+  //
+  // a,b,c
+  // 1,2,3
+  // 4,5,6
+  // 7,8
+  // 9,10,11
+  //
+  // The number of commas per line is:
+  //
+  //  {2, 2, 2, 1, 2}
+  //
+  // - `char_freq` is 2 because two commas per line is the most common pattern;
+  // - weight is 4 because four lines follow that pattern.
+  //
+  // `max_matching_lines` keeps the highest such count among all candidate
+  // delimiters.
 
   for (auto &[c, cf] : count)
   {
@@ -563,26 +580,16 @@ struct char_stat
 
     const auto mf(mode(cf));
 
-    if (mf.empty() || mf.size() > 1 || mf.front().char_freq == 0)
-      mode_weight[c] = {0u, 0u};
-    else
-      mode_weight[c] = mf.front();
+    if (mf.size() == 1 && mf.front().char_freq != 0
+        && mf.front().weight > max_matching_lines)
+    {
+      best = c;
+      max_matching_lines = mf.front().weight;
+    }
   }
 
-  const auto res(std::max_element(mode_weight.begin(), mode_weight.end(),
-                                  [](const auto &l, const auto &r)
-                                  {
-                                    return l.second.weight < r.second.weight;
-                                  }));
-
-  if (res->second.char_freq == 0)
-    return 0;
-
   // Delimiter must consistently appear in the input lines.
-  if (3 * res->second.weight < 2 * scanned)
-    return 0;
-
-  return res->first;
+  return 3 * max_matching_lines >= 2 * scanned ? best : 0;
 }
 
 }  // namespace internal
