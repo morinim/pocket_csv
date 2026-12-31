@@ -776,17 +776,17 @@ inline parser::const_iterator parser::begin() const
 
   internal::rewind(*is_);
 
-  if (*is_)
+  if (!*is_)
+    return end();
+
+  if (dialect_.has_header == dialect::HAS_HEADER && skip_header_)
   {
-    auto it(const_iterator(is_, filter_hook_, dialect_));
-
-    if (dialect_.has_header == dialect::HAS_HEADER && skip_header_)
-      ++it;
-
-    return it;
+    // Consume the header before a filter can advance to a matching data row.
+    if (const_iterator(is_, nullptr, dialect_) == end())
+      return end();
   }
 
-  return end();
+  return const_iterator(is_, filter_hook_, dialect_);
 }
 
 ///

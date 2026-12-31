@@ -380,6 +380,30 @@ TEST_CASE("Filtering")
     CHECK(record.back() == "Iris-setosa");
 }
 
+TEST_CASE("Skip the header before filtering rows")
+{
+  using namespace pocket_csv;
+
+  std::istringstream is("item,status\npear,keep\napple,drop\nberry,keep");
+  dialect d;
+  d.delimiter = ',';
+  d.has_header = dialect::HAS_HEADER;
+
+  std::vector<std::string> seen;
+  const auto filter([&seen](const auto &row)
+                    {
+                      seen.push_back(row.front());
+                      return row.back() == "keep";
+                    });
+
+  std::vector<std::string> kept;
+  for (const auto &row : parser(is, d).skip_header().filter_hook(filter))
+    kept.push_back(row.front());
+
+  CHECK(seen == std::vector<std::string>{"pear", "apple", "berry"});
+  CHECK(kept == std::vector<std::string>{"pear", "berry"});
+}
+
 TEST_CASE("Head")
 {
   SUBCASE("Empty dataset")
