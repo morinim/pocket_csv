@@ -415,6 +415,17 @@ TEST_CASE("Head")
     CHECK(head.front().empty());
   }
 
+  SUBCASE("Empty dataset with an explicit header dialect")
+  {
+    std::istringstream empty;
+    pocket_csv::dialect d;
+    d.has_header = pocket_csv::dialect::HAS_HEADER;
+    const auto head(pocket_csv::head(empty, d));
+
+    REQUIRE(head.size() == 1);
+    CHECK(head.front().empty());
+  }
+
   SUBCASE("Cardinality")
   {
     for (const auto &[ds, info] : datasets_with_info)

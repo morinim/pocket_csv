@@ -945,45 +945,29 @@ inline parser::const_iterator::value_type parser::const_iterator::parse_line(
   std::size_t n = 16)
 {
   parser p(is, d ? *d : sniffer(is, n));
-  const bool has_header(p.active_dialect().has_header == dialect::HAS_HEADER);
-
-  std::vector<parser::record_t> ret;
-
-  std::size_t expected_cols(0);
+  std::vector<parser::record_t> ret(1);
 
   auto it(p.begin());
-  if (has_header)
+  if (it != p.end())
   {
-    ret.push_back(*it);
-    expected_cols = ret.front().size();
-    ++it;
+    if (p.active_dialect().has_header == dialect::HAS_HEADER)
+    {
+      ret.front() = *it;
+      ++it;
+    }
+    else
+      ret.front().resize(it->size());
   }
-  else
-    // Placeholder row, we'll resize once we know the column count.
-    ret.emplace_back();
 
   while (it != p.end() && n)
   {
-    if (!expected_cols)
-      expected_cols = it->size();
-
-    if (it->size() == expected_cols)
+    if (it->size() == ret.front().size())
     {
       ret.push_back(*it);
       --n;
     }
 
     ++it;
-  }
-
-  // If there was no header, resize the placeholder to match data rows.
-  // If `n == 0`, we use the first data row only to determine the width.
-  if (!has_header)
-  {
-    if (ret.size() > 1)
-      ret.front().resize(ret[1].size());
-    else if (it != p.end() && it->size())
-      ret.front().resize(it->size());
   }
 
   internal::rewind(is);
