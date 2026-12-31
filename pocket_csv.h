@@ -275,6 +275,12 @@ struct char_stat
   unsigned weight {0};
 };
 
+[[nodiscard]] inline bool is_blank(const std::string &s) noexcept
+{
+  return std::all_of(s.begin(), s.end(),
+                     [](unsigned char c) { return std::isspace(c); });
+}
+
 ///
 /// \param[in] s the input string
 /// \return      a copy of `s` with spaces removed on both sides of the string
@@ -357,9 +363,9 @@ struct char_stat
 
 [[nodiscard]] inline column_tag find_column_tag(const std::string &s)
 {
-  if (const auto ts(internal::trim(s)); ts.empty())
+  if (is_blank(s))
     return none_tag;
-  else if (internal::is_number(ts))
+  if (is_number(s))
     return number_tag;
 
   // Length is taken from the original field to preserve structural width.
@@ -432,11 +438,8 @@ struct char_stat
       {
         if (column_types[field] == skip_tag)  // inconsistent column
           continue;
-        if (trim(row[field]).empty())         // missing values
-          continue;
-
         const auto this_tag(find_column_tag(row[field]));
-        if (column_types[field] == this_tag)  // matching column type
+        if (this_tag == none_tag || column_types[field] == this_tag)
           continue;
 
         if (capitalized(header[field]) && lower_case(row[field]))
@@ -537,16 +540,14 @@ struct char_stat
   std::size_t scanned(0);
 
   for (std::string line; std::getline(is, line) && lines;)
-  {
-    if (trim(line).empty())
-      continue;
+    if (!is_blank(line))
+    {
+      for (unsigned char c : preferred)
+        count[c].push_back(count_unquoted(line, c));
 
-    for (unsigned char c : preferred)
-      count[c].push_back(count_unquoted(line, c));
-
-    --lines;
-    ++scanned;
-  }
+      --lines;
+      ++scanned;
+    }
 
   if (!scanned)  // empty input file
     return 0;
@@ -818,7 +819,7 @@ inline void parser::const_iterator::get_input()
         *this = const_iterator();
         return;
       }
-    while (internal::trim(line).empty());
+    while (internal::is_blank(line));
 
     value_ = parse_line(line);
   } while (filter_hook_ && !filter_hook_(value_));
@@ -863,8 +864,7 @@ inline parser::const_iterator::value_type parser::const_iterator::parse_line(
   {
     const auto c(line[pos]);
 
-    if (!inquotes && internal::trim(curstring).empty()
-        && c == quote)  // begin quote char
+    if (!inquotes && c == quote && internal::is_blank(curstring))
     {
       if (dialect_.quoting == dialect::KEEP_QUOTES)
         curstring.push_back(c);
