@@ -78,21 +78,21 @@ inline void rewind(std::istream &is)
 ///
 struct dialect
 {
-  /// A one-character string used to separate fields. When `0` triggers the
-  /// sniffer.
+  /// Field separator character (`0` indicates single-column input when used
+  /// directly; `parser(is)` sniffs it automatically).
   char delimiter {0};
-  /// When `true` skips leading and trailing spaces adjacent to commas.
+  /// When `true` trims leading and trailing whitespace around fields.
   bool trim_ws {false};
   /// If `HAS_HEADER` assumes a header row is present; if `GUESS_HEADER`,
   /// sniffs.
   enum header_e {GUESS_HEADER = -1, NO_HEADER = 0, HAS_HEADER = 1} has_header
   {GUESS_HEADER};
-  /// Controls whether quotes should be keep by the reader.
+  /// Controls whether quotes should be kept by the reader.
   /// - `KEEP_QUOTES`. Always keep the quotes;
   /// - `REMOVE_QUOTES`. Never keep quotes.
   /// It defaults to `REMOVE_QUOTES`.
   enum quoting_e {KEEP_QUOTES, REMOVE_QUOTES} quoting {REMOVE_QUOTES};
-};  // class dialect
+};  // struct dialect
 
 ///
 /// Simple parser for CSV files.
@@ -131,7 +131,6 @@ public:
   [[nodiscard]] const_iterator end() const noexcept;
 
 private:
-  // DO NOT move this. `is` must be initialized before other data members.
   std::istream *is_;
 
   filter_hook_t filter_hook_ {nullptr};
@@ -228,10 +227,6 @@ private:
   value_type parse_line(const std::string &);
   void get_input();
 
-  // Data members MUST BE INITIALIZED IN THE CORRECT ORDER:
-  // * `value_` is initialized via the `get_input` member function;
-  // * `get_input` works only if `_ptr` is already initialized.
-  // So it's important that `value_` is the last value to be initialized.
   std::istream *ptr_;
   parser::filter_hook_t filter_hook_;
   dialect dialect_;
@@ -322,8 +317,8 @@ struct char_stat
 /// Calculates the mode of a sequence of natural numbers.
 ///
 /// \param[in] v a sequence of natural numbers
-/// \return    a vector of `char_stat` pairs (the input sequence may have
-///            more than one mode)
+/// \return      a vector of `char_stat` pairs (the input sequence may have
+///              more than one mode)
 ///
 /// \warning
 /// Assumes a sorted input vector.
@@ -653,7 +648,7 @@ inline parser::parser(std::istream &is) : parser(is, {})
 }
 
 ///
-/// Initializes the parser trying by sniffing the CSV format.
+/// Initializes the parser with an explicit CSV dialect.
 ///
 /// \param[in] is input stream containing CSV data
 /// \param[in] d  dialect used for CSV data
@@ -674,7 +669,7 @@ inline const pocket_csv::dialect &parser::active_dialect() const noexcept
 
 ///
 /// \param[in] delim separator character for fields
-/// \return          a reference to `this` object (fluent interface)
+/// \return          a reference to `*this` (lvalue) or a copy (rvalue)
 ///
 inline parser &parser::delimiter(char delim) & noexcept
 {
@@ -689,7 +684,7 @@ inline parser parser::delimiter(char delim) && noexcept
 
 ///
 /// \param[in] q quoting style (see `pocket_csv::dialect`)
-/// \return      a reference to `this` object (fluent interface)
+/// \return      a reference to `*this` (lvalue) or a copy (rvalue)
 ///
 inline parser &parser::quoting(dialect::quoting_e q) & noexcept
 {
@@ -706,7 +701,7 @@ inline parser parser::quoting(dialect::quoting_e q) && noexcept
 ///
 /// Skips a possible header when iterating over the rows of the CSV file.
 ///
-/// \return a reference to `this` object (fluent interface)
+/// \return a reference to `*this` (lvalue) or a copy (rvalue)
 ///
 inline parser &parser::skip_header() & noexcept
 {
@@ -720,9 +715,8 @@ inline parser parser::skip_header() && noexcept
 }
 
 ///
-/// \param[in] t if `true` trims leading and trailing spaces adjacent to
-///              commas
-/// \return      a reference to `this` object (fluent interface)
+/// \param[in] t if `true` trims leading and trailing spaces around fields
+/// \return      a reference to `*this` (lvalue) or a copy (rvalue)
 ///
 /// \remark
 /// Trimming spaces is contentious and in fact the practice is specifically
@@ -742,25 +736,21 @@ inline parser parser::trim_ws(bool t) && noexcept
 
 ///
 /// \param[in] filter a filter function for CSV records
-/// \return           a reference to `this` object (fluent interface)
+/// \return           a reference to `*this` (lvalue) or a copy (rvalue)
 ///
 /// \note
 /// A filter function returns `true` for records that should be kept.
 ///
-/// \warning
-/// Usually, in C++, a fluent interface returns a **reference**.
-/// Here we return a **copy** of the object instead. This design decision is
-/// due to the fact that `parser` behaves somewhat like a Python generator and
-/// tends to be used in range-based for-loops.
-/// Users often write:
+/// \remark
+/// Fluent setters return a **reference** on lvalues (`&`) and a **copy** on
+/// rvalues (`&&`). `parser` behaves somewhat like a Python generator and
+/// tends to be used in range-based for-loops such as:
 ///
 ///     for (auto record : parser(f).filter_hook(filter)) { ... }
 ///
-/// but that is broken if `filter_hook` returns a reference (it only works if
-/// it returns by value).
-///
-/// `parser` is lightweight, so returning by value should have negligible
-/// performance impact.
+/// which would hold a dangling reference if the `&&` overloads returned a
+/// reference instead of a copy. `parser` is lightweight, so returning by value
+/// on temporaries has negligible performance impact.
 ///
 /// \see https://stackoverflow.com/q/10593686/3235496
 ///
@@ -833,17 +823,15 @@ inline void parser::const_iterator::get_input()
 }
 
 ///
-/// This function parses a line of data by a delimiter.
+/// This function parses a line of data using `dialect_.delimiter`.
 ///
 /// \param[in] line line to be parsed
 /// \return         a vector where each element is a field of the CSV line
 ///
-/// If you pass in a comma as your delimiter it will parse out a
-/// Comma Separated Value (*CSV*) file. If you pass in a `\t` char it will
-/// parse out a tab delimited file (`.txt` or `.tsv`). CSV files often have
-/// commas in the actual data, but accounts for this by surrounding the data in
-/// quotes. This also means the quotes need to be parsed out, this function
-/// accounts for that as well.
+/// When `dialect_.delimiter` is `,` it parses a Comma Separated Value (*CSV*)
+/// line; when it is `\t` it parses a tab-delimited line (`.txt` or `.tsv`).
+/// CSV files often have delimiters inside the actual data and surround those
+/// fields in quotes; this function unquotes fields accordingly.
 ///
 /// \note
 /// If a quoted field is not terminated before the end of the line, the
@@ -923,18 +911,21 @@ inline parser::const_iterator::value_type parser::const_iterator::parse_line(
 }
 
 ///
-/// Pretty-print the leading portion of a CSV file.
+/// Extracts the leading portion of a CSV file.
 ///
 /// \param[in] is input stream containing CSV data
+/// \param[in] d  optional CSV dialect (sniffs when omitted)
 /// \param[in] n  number of data rows to extract
-/// \return       a vector whose first element is the header (if present;
-///               otherwise an empty row of the correct length), followed by up
-///               to `n` data rows that match the header's column count.
+/// \return       a vector whose first element is the header (if present and
+///               the stream is non-empty; otherwise a row of empty strings
+///               matching the first row's column count, or an empty row if the
+///               stream is empty), followed by up to `n` data rows matching
+///               that column count.
 ///
-/// If the CSV has a header, it appears in the first element of the returned
-/// vector (`.front()`); otherwise the element is resized to the same width as
-/// the first conforming data row. Subsequent elements are the first `n` rows
-/// whose column count equals that of the first data row.
+/// If the input stream is empty, `.front()` remains an empty row; otherwise,
+/// if the CSV has a header it appears in `.front()`, else `.front()` is
+/// resized to the width of the first parsed row. Subsequent elements are the
+/// first `n` data rows whose column count equals `ret.front().size()`.
 ///
 /// Resets the reading position of the input stream to the beginning before
 /// returning.

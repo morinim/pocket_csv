@@ -43,7 +43,7 @@ std::ifstream is("data.csv");
 pocket_csv::dialect dialect;
 dialect.delimiter  = '|';
 dialect.trim_ws    = true;
-dialect.has_header = pocket_csv::dialect::HAS_HEADER;    // or NO_HEADER, GUESS_HEADER
+dialect.has_header = pocket_csv::dialect::HAS_HEADER;    // or NO_HEADER
 dialect.quoting    = pocket_csv::dialect::REMOVE_QUOTES; // or KEEP_QUOTES
 
 for (auto row : pocket_csv::parser(is, dialect))
@@ -87,7 +87,7 @@ Extract the header (if present) and up to `n` conforming data rows:
 
 std::ifstream is("data.csv");
 
-// Preview the first 16 rows (default)
+// Preview the header/placeholder row plus up to 16 data rows (default)
 auto preview = pocket_csv::head(is);
 ```
 
